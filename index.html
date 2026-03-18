@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>Bản đồ gia sư</title>
+
+  <style>
+    body { margin: 0; }
+    #map { height: 100vh; width: 100%; }
+  </style>
+</head>
+<body>
+
+<div id="map"></div>
+
+<script>
+const CSV_URL = "https://docs.google.com/spreadsheets/d/e/2PACX-1vTl3sqKwuoXFA2mTdddY7M12hpZsjVbHiTUw7E8q9f5i2EtwKC7pLT8H8XzHHlBijq4m62a-IW3xHuR/pub?gid=962361719&single=true&output=csv";
+
+// 🎨 màu môn học
+function getColor(subject) {
+  subject = subject.toLowerCase();
+
+  if (subject.includes("toán")) return "#ff0000";
+  if (subject.includes("anh")) return "#0000ff";
+  if (subject.includes("hóa")) return "#ffd700";
+  if (subject.includes("sinh")) return "#00aa00";
+  if (subject.includes("lý")) return "#800080";
+
+  return "#ff0000";
+}
+
+// icon
+function getIcon(color) {
+  return {
+    url: `https://maps.google.com/mapfiles/ms/icons/${color.replace('#','')}-dot.png`
+  };
+}
+
+// parse CSV chuẩn
+function parseCSV(text) {
+  const rows = text.split("\n").slice(1);
+
+  return rows.map(r => {
+    const cols = r.split(/,(?=(?:(?:[^"]*"){2})*[^"]*$)/);
+
+    return {
+      name: cols[0],
+      subject: cols[1],
+      address: cols[2],
+      lat: parseFloat(cols[3]),
+      lng: parseFloat(cols[4]),
+      radius: parseFloat(cols[5]) || 0
+    };
+  });
+}
+
+async function loadData() {
+  const res = await fetch(CSV_URL);
+  const text = await res.text();
+  return parseCSV(text);
+}
+
+async function initMap() {
+
+  const map = new google.maps.Map(document.getElementById("map"), {
+    zoom: 11,
+    center: { lat: 10.7769, lng: 106.7009 }
+  });
+
+  const data = await loadData();
+  const markers = [];
+
+  data.forEach(item => {
+
+    if (!item.lat || !item.lng) return;
+
+    const color = getColor(item.subject);
+
+    // 📍 MARKER
+    const marker = new google.maps.Marker({
+      position: { lat: item.lat, lng: item.lng },
+      icon: {
+        url: `https://maps.google.com/mapfiles/ms/icons/red-dot.png`
+      }
+    });
+
+    // 🟢 VÒNG BÁN KÍNH
+    if (item.radius > 0) {
+      new google.maps.Circle({
+        strokeColor: color,
+        strokeOpacity: 0.8,
+        strokeWeight: 2,
+        fillColor: color,
+        fillOpacity: 0.2,
+        map: map,
+        center: { lat: item.lat, lng: item.lng },
+        radius: item.radius * 1000
+      });
+    }
+
+    const info = new google.maps.InfoWindow({
+      content: `
+        <b>${item.name}</b><br>
+        Môn: ${item.subject}<br>
+        📍 ${item.address}<br>
+        📏 Bán kính: ${item.radius} km
+      `
+    });
+
+    marker.addListener("click", () => {
+      info.open(map, marker);
+    });
+
+    markers.push(marker);
+  });
+
+  // 🔥 cluster
+  new markerClusterer.MarkerClusterer({
+    map,
+    markers
+  });
+}
+</script>
+
+<script src="https://unpkg.com/@googlemaps/markerclusterer/dist/index.min.js"></script>
+
+<script async defer
+src="https://maps.googleapis.com/maps/api/js?key=YOUR_API_KEY&callback=initMap">
+</script>
+
+</body>
+</html>
